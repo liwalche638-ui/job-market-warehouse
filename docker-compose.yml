@@ -1,0 +1,51 @@
+services:
+  # ── PostgreSQL ─────────────────────────────────────────────
+  postgres:
+    image: postgres:16
+    container_name: jma_postgres
+    environment:
+      POSTGRES_USER: jma_user
+      POSTGRES_PASSWORD: jma_password
+      POSTGRES_DB: job_market
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "jma_user", "-d", "job_market"]
+      interval: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ── Loader ─────────────────────────────────────────────────
+  loader:
+    build: .
+    container_name: jma_loader
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./data:/app/data
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: job_market
+      DB_USER: jma_user
+      DB_PASSWORD: jma_password
+      PYTHONUNBUFFERED: "1"
+    command: python -m app.main
+
+  # ── Tests ──────────────────────────────────────────────────
+  tests:
+    build: .
+    container_name: jma_tests
+    volumes:
+      - ./data:/app/data
+    environment:
+      PYTHONUNBUFFERED: "1"
+    command: pytest tests/ -v
+    profiles:
+      - test
+
+volumes:
+  postgres_data:
